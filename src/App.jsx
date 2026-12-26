@@ -3,29 +3,38 @@ import {
   ClipboardCheck,
   Users,
   BarChart3,
+  ShieldCheck,
   Calendar,
   Loader2,
   CheckCircle2,
   AlertCircle,
+  LogOut,
+  UserX,
 } from 'lucide-react'
 import { supabase } from './lib/supabase'
+import AuthPage from './components/AuthPage'
 import SummaryCards from './components/SummaryCards'
 import AttendanceView from './components/AttendanceView'
 import StudentsView from './components/StudentsView'
 import HistoryView from './components/HistoryView'
+import AdminUsersView from './components/AdminUsersView'
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10)
 }
 
 export default function App() {
+  const [authLoading, setAuthLoading] = useState(true)
+  const [session, setSession] = useState(null)
+  const [profile, setProfile] = useState(null)
+
   const [tab, setTab] = useState('attendance')
   const [selectedDate, setSelectedDate] = useState(todayIso)
   const [selectedClassId, setSelectedClassId] = useState('ALL')
   const [classes, setClasses] = useState([])
   const [students, setStudents] = useState([])
   const [attendanceMap, setAttendanceMap] = useState({})
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(false)
   const [savingIds, setSavingIds] = useState(new Set())
   const [bulkSaving, setBulkSaving] = useState(false)
   const [toast, setToast] = useState(null)
@@ -33,8 +42,59 @@ export default function App() {
   const showToast = useCallback((message, type = 'success') => {
     setToast({ message, type })
     window.clearTimeout(window.__toastTimer)
-    window.__toastTimer = window.setTimeout(() => setToast(null), 2800)
+    window.__toastTimer = window.setTimeout(() => setToast(null), 3000)
   }, [])
+
+  const loadProfile = useCallback(async (userId) => {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, email, full_name, role, is_active')
+      .eq('id', userId)
+      .maybeSingle()
+
+    if (error) {
+      setProfile(null)
+      return null
+    }
+    setProfile(data)
+    return data
+  }, [])
+
+  useEffect(() => {
+    let mounted = true
+
+    supabase.auth.getSession().then(async ({ data: { session: initial } }) => {
+      if (!mounted) return
+      setSession(initial)
+      if (initial?.user) {
+        await loadProfile(initial.user.id)
+      }
+      setAuthLoading(false)
+    })
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession)
+      if (nextSession?.user) {
+        // Defer profile query to avoid deadlocking auth state listener
+        setTimeout(() => {
+          loadProfile(nextSession.user.id)
+        }, 0)
+      } else {
+        setProfile(null)
+        setClasses([])
+        setStudents([])
+        setAttendanceMap({})
+        setTab('attendance')
+      }
+    })
+
+    return () => {
+      mounted = false
+      subscription.unsubscribe()
+    }
+  }, [loadProfile])
 
   const classesMap = useMemo(
     () => Object.fromEntries(classes.map((c) => [c.id, c])),
@@ -78,17 +138,23 @@ export default function App() {
   )
 
   useEffect(() => {
+    if (!session?.user || !profile?.is_active) return
     const init = async () => {
       setLoading(true)
       await Promise.all([loadBaseData(), loadAttendance(selectedDate)])
       setLoading(false)
     }
     init()
-  }, [])
+  }, [session?.user?.id, profile?.is_active, loadBaseData])
 
   useEffect(() => {
-    if (!loading) loadAttendance(selectedDate)
-  }, [selectedDate])
+    if (!session?.user || !profile?.is_active) return
+    loadAttendance(selectedDate)
+  }, [selectedDate, session?.user?.id, profile?.is_active, loadAttendance])
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut()
+  }
 
   const upsertAttendance = async (studentId, status, note) => {
     setSavingIds((prev) => new Set(prev).add(studentId))
@@ -241,17 +307,79 @@ export default function App() {
     showToast(`Murid "${stu.full_name}" dipadam`)
   }
 
+  // Auth loading state
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-2 text-slate-500">
+        <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
+        <span className="text-sm">Menyemak sesi log masuk...</span>
+      </div>
+    )
+  }
+
+  // Not logged in -> Auth Page
+  if (!session) {
+    return <AuthPage />
+  }
+
+  // Loading profile after sign-in
+  if (!profile) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3 px-4 text-center">
+        <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
+        <p className="text-sm text-slate-600">Memuatkan profil pengguna...</p>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="text-xs text-slate-500 underline hover:text-slate-800"
+        >
+          Log keluar
+        </button>
+      </div>
+    )
+  }
+
+  // Deactivated account screen
+  if (!profile.is_active) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
+        <div className="max-w-md w-full bg-white rounded-2xl border border-rose-200 p-8 text-center shadow-sm space-y-4">
+          <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+            <UserX className="w-6 h-6" />
+          </div>
+          <h2 className="text-lg font-bold text-slate-900">Akaun Dinyahaktifkan</h2>
+          <p className="text-sm text-slate-600">
+            Akaun <strong>{profile.email}</strong> buat masa ini dinyahaktifkan oleh
+            pentadbir. Sila hubungi admin sekolah untuk mengaktifkan semula akses anda.
+          </p>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-slate-900 text-white hover:bg-slate-800"
+          >
+            <LogOut className="w-4 h-4" />
+            Log Keluar
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  const isAdmin = profile.role === 'admin'
   const navItems = [
     { id: 'attendance', label: 'Kehadiran Harian', icon: ClipboardCheck },
     { id: 'students', label: 'Urus Murid & Kelas', icon: Users },
     { id: 'history', label: 'Ringkasan', icon: BarChart3 },
+    ...(isAdmin
+      ? [{ id: 'admin', label: 'Urus Pengguna', icon: ShieldCheck }]
+      : []),
   ]
 
   return (
     <div className="min-h-screen bg-slate-50">
       {/* Header */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
               <ClipboardCheck className="w-5 h-5" />
@@ -261,34 +389,65 @@ export default function App() {
                 Rekod Kehadiran Murid
               </h1>
               <p className="text-xs text-slate-500">
-                Sistem kehadiran ringkas berasaskan Supabase
+                Sistem kehadiran ringkas berasaskan Supabase & RLS
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Calendar className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="pl-8 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
-              />
-            </div>
+            {tab !== 'admin' && (
+              <>
+                <div className="relative">
+                  <Calendar className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                    className="pl-8 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                  />
+                </div>
 
-            <select
-              value={selectedClassId}
-              onChange={(e) => setSelectedClassId(e.target.value)}
-              className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
-            >
-              <option value="ALL">Semua Kelas</option>
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+                <select
+                  value={selectedClassId}
+                  onChange={(e) => setSelectedClassId(e.target.value)}
+                  className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                >
+                  <option value="ALL">Semua Kelas</option>
+                  {classes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+
+            {/* User Pill + Logout */}
+            <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
+              <div className="hidden sm:block text-right leading-tight">
+                <div className="text-xs font-semibold text-slate-900">
+                  {profile.full_name || profile.email}
+                </div>
+                <span
+                  className={`inline-block text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded ${
+                    isAdmin
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : 'bg-indigo-100 text-indigo-700'
+                  }`}
+                >
+                  {profile.role}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Log keluar"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 text-slate-600 hover:text-rose-700 hover:border-rose-200 hover:bg-rose-50 transition"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Keluar</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -318,7 +477,7 @@ export default function App() {
 
       {/* Main Content */}
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-5">
-        {loading ? (
+        {loading && tab !== 'admin' ? (
           <div className="py-20 flex flex-col items-center justify-center text-slate-500 gap-2">
             <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
             <span className="text-sm">Memuatkan data kehadiran...</span>
@@ -361,6 +520,13 @@ export default function App() {
                 students={students}
                 classesMap={classesMap}
                 selectedClassId={selectedClassId}
+              />
+            )}
+
+            {tab === 'admin' && isAdmin && (
+              <AdminUsersView
+                currentUserId={profile.id}
+                showToast={showToast}
               />
             )}
           </>
