@@ -1,3 +1,4 @@
+import { schoolDate, csvRow } from './lib/records'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import {
   ClipboardCheck,
@@ -19,17 +20,13 @@ import StudentsView from './components/StudentsView'
 import HistoryView from './components/HistoryView'
 import AdminUsersView from './components/AdminUsersView'
 
-function todayIso() {
-  return new Date().toISOString().slice(0, 10)
-}
-
 export default function App() {
   const [authLoading, setAuthLoading] = useState(true)
   const [session, setSession] = useState(null)
   const [profile, setProfile] = useState(null)
 
   const [tab, setTab] = useState('attendance')
-  const [selectedDate, setSelectedDate] = useState(todayIso)
+  const [selectedDate, setSelectedDate] = useState(() => schoolDate())
   const [selectedClassId, setSelectedClassId] = useState('ALL')
   const [classes, setClasses] = useState([])
   const [students, setStudents] = useState([])
@@ -184,6 +181,7 @@ export default function App() {
       showToast('Gagal menyimpan rekod: ' + error.message, 'error')
       await loadAttendance(selectedDate)
     }
+    return !error
   }
 
   const handleSetStatus = async (studentId, status) => {
@@ -192,8 +190,7 @@ export default function App() {
   }
 
   const handleSaveNote = async (studentId, status, note) => {
-    await upsertAttendance(studentId, status, note)
-    showToast('Catatan disimpan')
+    if (await upsertAttendance(studentId, status, note)) showToast('Catatan disimpan')
   }
 
   const handleMarkAllPresent = async () => {
@@ -234,14 +231,14 @@ export default function App() {
       return [
         selectedDate,
         s.student_code || '',
-        `"${s.full_name.replace(/"/g, '""')}"`,
-        `"${(classesMap[s.class_id]?.name || '').replace(/"/g, '""')}"`,
+        s.full_name,
+        (classesMap[s.class_id]?.name || ''),
         s.gender,
         rec?.status || 'Belum Direkod',
-        `"${(rec?.note || '').replace(/"/g, '""')}"`,
+        (rec?.note || ''),
       ]
     })
-    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n')
+    const csv = [headers.join(','), ...rows.map(csvRow)].join('\n')
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -347,10 +344,10 @@ export default function App() {
           <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
             <UserX className="w-6 h-6" />
           </div>
-          <h2 className="text-lg font-bold text-slate-900">Akaun Dinyahaktifkan</h2>
+          <h2 className="text-lg font-bold text-slate-900">Akses belum aktif</h2>
           <p className="text-sm text-slate-600">
-            Akaun <strong>{profile.email}</strong> buat masa ini dinyahaktifkan oleh
-            pentadbir. Sila hubungi admin sekolah untuk mengaktifkan semula akses anda.
+            Akaun <strong>{profile.email}</strong> memerlukan kelulusan
+            pentadbir. Sila hubungi admin sekolah untuk mengaktifkan akses anda.
           </p>
           <button
             type="button"
@@ -401,8 +398,9 @@ export default function App() {
                   <Calendar className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="date"
+                    disabled={bulkSaving || savingIds.size > 0}
                     value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
+                    onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
                     className="pl-8 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
                   />
                 </div>
@@ -490,7 +488,7 @@ export default function App() {
                   students={visibleStudents}
                   attendanceMap={attendanceMap}
                 />
-                <AttendanceView
+                <AttendanceView key={selectedDate}
                   students={visibleStudents}
                   classesMap={classesMap}
                   attendanceMap={attendanceMap}

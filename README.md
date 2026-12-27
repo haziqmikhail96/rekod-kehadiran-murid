@@ -1,25 +1,19 @@
 # Rekod Kehadiran Murid
 
-Webapp ringkas untuk merekod kehadiran murid harian menggunakan **React + Vite + Tailwind CSS + Supabase** dan dihoskan di **Netlify**.
+React, Vite, Tailwind CSS dan Supabase. Pilih kelas dan tarikh Malaysia, rekod status dan catatan, kemudian eksport CSV harian atau ringkasan mengikut tempoh.
 
-## Ciri-ciri
-- **Kehadiran Harian**: Pilih tarikh & kelas, tandakan status (`Hadir`, `Tidak Hadir`, `Lewat`, `Bersebab`) dengan satu klik, tambah catatan, carian murid, tapisan status, dan butang *Tandakan Semua Hadir*.
-- **Urus Murid & Kelas**: Tambah atau padam kelas dan murid dengan serta-merta.
-- **Ringkasan & Eksport CSV**: Lihat peratus kehadiran mengikut tempoh tarikh dan eksport rekod ke CSV.
+## Pembangunan dan Vercel
 
-## Sumber Projek
-- **GitHub**: https://github.com/haziqmikhail96/rekod-kehadiran-murid
-- **Netlify**: https://rekod-kehadiran-murid.netlify.app
-- **Supabase**: Projek `rekod-kehadiran-murid` (`ap-southeast-1`)
+Jalankan `npm ci`, kemudian `npm run dev`. Bina dengan `npm run build` (output `dist`). Tanpa konfigurasi Supabase, aplikasi memaparkan demo sementara menggunakan murid rekaan sahaja.
 
-## Jalankan Secara Lokal
-```bash
-npm install
-cp .env.example .env.local
-# Isi VITE_SUPABASE_URL dan VITE_SUPABASE_PUBLISHABLE_KEY
-npm run dev
+1. Gunakan projek Supabase baharu khusus untuk satu sekolah. Jalankan `supabase/schema.sql` sekali dalam SQL Editor. Jangan jalankan ke atas projek sedia ada yang mempunyai jadual sama.
+2. Salin `.env.example` ke `.env.local` dan isi VITE_SUPABASE_URL dan VITE_SUPABASE_PUBLISHABLE_KEY. Tetapkan kedua-duanya di Vercel dan bina semula. Gunakan kunci publishable sahaja.
+3. Tetapkan Site URL Supabase Auth kepada domain Vercel. Daftar dan sahkan e-mel pentadbir. Dalam SQL Editor, gantikan alamat contoh dan jalankan arahan ini.
+
+```sql
+update public.profiles p set role = 'admin', is_active = true
+from auth.users u where p.id = u.id and u.email_confirmed_at is not null
+and u.email = 'admin@example.com' returning p.id;
 ```
 
-Skema pangkalan data boleh dirujuk di `supabase/schema.sql`.
-
-> **Nota keselamatan**: Polisi RLS semasa dibuka untuk kegunaan demo tanpa log masuk. Untuk kegunaan produksi sekolah, tambah Supabase Auth dan ketatkan polisi RLS mengikut peranan guru.
+4. Log masuk semula. Semak identiti pendaftar sebelum mengaktifkan mereka di Urus Pengguna. Semua guru aktif boleh membaca dan mengubah semua kelas, murid dan rekod sekolah. Memadam kelas atau murid turut memadam rekod berkaitan.

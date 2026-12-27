@@ -1,16 +1,12 @@
+import { schoolDate, csvRow } from '../lib/records'
 import { useEffect, useState, useMemo } from 'react'
 import { Download, Loader2, BarChart3 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
-function getDaysAgoIso(days) {
-  const d = new Date()
-  d.setDate(d.getDate() - days)
-  return d.toISOString().slice(0, 10)
-}
-
 export default function HistoryView({ students, classesMap, selectedClassId }) {
-  const [startDate, setStartDate] = useState(() => getDaysAgoIso(30))
-  const [endDate, setEndDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [startDate, setStartDate] = useState(() => schoolDate(30))
+  const [endDate, setEndDate] = useState(() => schoolDate())
+  const [failed, setFailed] = useState(false)
   const [records, setRecords] = useState([])
   const [loading, setLoading] = useState(false)
 
@@ -18,15 +14,29 @@ export default function HistoryView({ students, classesMap, selectedClassId }) {
     let active = true
     const load = async () => {
       setLoading(true)
-      const { data, error } = await supabase
-        .from('attendance')
-        .select('student_id, attendance_date, status, note')
-        .gte('attendance_date', startDate)
-        .lte('attendance_date', endDate)
-        .order('attendance_date', { ascending: false })
-
-      if (!active) return
-      if (!error && data) setRecords(data)
+      setFailed(false)
+      const rows = []
+      while (active) {
+        const { data, error } = await supabase
+          .from('attendance')
+          .select('student_id, attendance_date, status, note')
+          .gte('attendance_date', startDate)
+          .lte('attendance_date', endDate)
+          .order('attendance_date', { ascending: false })
+          .order('student_id')
+          .range(rows.length, rows.length + 499)
+        if (!active) return
+        if (error) {
+          setFailed(true)
+          setRecords([])
+          break
+        }
+        rows.push(...data)
+        if (data.length < 500) {
+          setRecords(rows)
+          break
+        }
+      }
       setLoading(false)
     }
     load()
@@ -85,8 +95,8 @@ export default function HistoryView({ students, classesMap, selectedClassId }) {
     ]
     const rows = stats.map((item) => [
       item.student.student_code || '',
-      `"${item.student.full_name.replace(/"/g, '""')}"`,
-      `"${(classesMap[item.student.class_id]?.name || '').replace(/"/g, '""')}"`,
+      item.student.full_name,
+      (classesMap[item.student.class_id]?.name || ''),
       item.Hadir,
       item.Lewat,
       item.Bersebab,
@@ -94,7 +104,7 @@ export default function HistoryView({ students, classesMap, selectedClassId }) {
       item.total,
       item.pct ?? '-',
     ])
-    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n')
+    const csv = [headers.join(','), ...rows.map(csvRow)].join('\n')
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -128,7 +138,7 @@ export default function HistoryView({ students, classesMap, selectedClassId }) {
           <button
             type="button"
             onClick={exportSummaryCsv}
-            disabled={stats.length === 0}
+            disabled={failed || loading || stats.length === 0}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             <Download className="w-4 h-4" />
@@ -137,7 +147,7 @@ export default function HistoryView({ students, classesMap, selectedClassId }) {
         </div>
       </div>
 
-      {loading ? (
+      {failed ? <p className="p-4 text-rose-700">Gagal memuatkan laporan. Semak tarikh dan sambungan.</p> : loading ? (
         <div className="py-12 flex items-center justify-center gap-2 text-sm text-slate-500">
           <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
           Memuatkan ringkasan...

@@ -57,6 +57,7 @@ export default function AuthPage() {
           email: email.trim(),
           password,
           options: {
+            emailRedirectTo: window.location.origin,
             data: {
               full_name: fullName.trim(),
             },
@@ -82,23 +83,18 @@ export default function AuthPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md">
-        {/* Brand */}
-        <div className="flex flex-col items-center text-center mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-sm mb-3">
-            <ClipboardCheck className="w-6 h-6" />
+    <div className="min-h-screen bg-[#f5f8f6] flex items-center justify-center p-4">
+      <div className="w-full max-w-5xl grid md:grid-cols-2 rounded-3xl overflow-hidden shadow-xl shadow-emerald-950/10 bg-white">
+        <section className="bg-[#d6f3e9] flex flex-col justify-between">
+          <div className="p-6 md:p-12 text-emerald-950">
+            <ClipboardCheck className="w-10 h-10 mb-5 text-emerald-700"/>
+            <h1 className="text-3xl md:text-5xl font-bold tracking-tight leading-tight">Rekod Kehadiran Murid</h1>
+            <p className="mt-4 text-emerald-900">Urus kelas, tandakan kehadiran dan semak laporan harian.</p>
           </div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Rekod Kehadiran Murid
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Sistem kehadiran guru & pentadbir dilindungi Supabase RLS
-          </p>
-        </div>
-
-        {/* Auth Card */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <img src="/sekolah.svg" className="hidden md:block w-full" alt=""/>
+        </section>
+        <section className="p-6 sm:p-12 self-center">
+          <h2 className="font-bold text-2xl mb-6">{mode === 'login' ? 'Selamat kembali' : 'Daftar sebagai guru'}</h2>
           <div className="grid grid-cols-2 border-b border-slate-200 bg-slate-50/70">
             <button
               type="button"
@@ -124,7 +120,7 @@ export default function AuthPage() {
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <form onSubmit={handleSubmit} className="pt-6 space-y-5">
             {error && (
               <div className="flex items-start gap-2.5 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-sm">
                 <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
@@ -140,13 +136,13 @@ export default function AuthPage() {
 
             {mode === 'register' && (
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                <label htmlFor="text" className="block text-xs font-medium text-slate-700 mb-1.5">
                   Nama Penuh
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
+                  <input id="text"
+                  type="text"
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
@@ -158,12 +154,12 @@ export default function AuthPage() {
             )}
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label htmlFor="email" className="block text-xs font-medium text-slate-700 mb-1.5">
                 Alamat Emel
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
+                <input id="email"
                   type="email"
                   required
                   value={email}
@@ -175,12 +171,12 @@ export default function AuthPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label htmlFor="password" className="block text-xs font-medium text-slate-700 mb-1.5">
                 Kata Laluan
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
+                <input id="password"
                   type="password"
                   required
                   minLength={6}
@@ -204,14 +200,11 @@ export default function AuthPage() {
             <div className="pt-2 border-t border-slate-100 flex items-start gap-2 text-xs text-slate-500">
               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
               <span>
-                Pengguna pertama yang mendaftar akan ditetapkan sebagai{' '}
-                <strong className="text-slate-700">Admin</strong> secara automatik.
-                Pendaftaran seterusnya akan menerima peranan{' '}
-                <strong className="text-slate-700">Guru</strong>.
+                Akses kepada rekod murid memerlukan kelulusan pentadbir sekolah.
               </span>
             </div>
           </form>
-        </div>
+        </section>
       </div>
     </div>
   )
